@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VeilDesk · Privacy studio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f1;color:#152e29;font:15px 'Segoe UI',sans-serif}main,nav{max-width:1160px;margin:auto;padding:0 4%}header{background:#10352f;color:white}nav,.row,footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}nav{height:74px}strong{font-size:23px;letter-spacing:-1px;display:flex;align-items:center;gap:10px}small,label{font:bold 11px Consolas,monospace;letter-spacing:1.4px}nav small{color:#c6f99e}h1{font:normal clamp(38px,5vw,62px) Georgia;letter-spacing:-2px;margin:34px 0 8px}p{color:#536b63;margin:0 0 26px}section{display:grid;grid-template-columns:1fr 1fr;gap:18px}article,aside{border:1px solid #d5ded6;border-radius:17px;background:white;overflow:hidden}article .row,footer{padding:15px 20px}article .row{border-bottom:1px solid #e5ebe5}button,select{font:600 13px 'Segoe UI';border:1px solid #d5ded6;border-radius:8px;background:white;padding:9px 13px;color:#153d32;cursor:pointer}button:hover{background:#e1f5ce}textarea,pre{display:block;resize:none;width:100%;height:220px;background:transparent;border:none;margin:0;padding:22px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.8 Consolas,monospace;color:inherit}footer{border-top:1px solid #e5ebe5;font-size:12px;color:#566b64}#go{background:#143f36;color:white;padding:11px 22px}#go:hover{background:#246451}article+article{background:#eff8e9}mark{background:#c9efa6;color:#173a2e;border-radius:4px}aside{margin:20px 0;padding:20px;display:grid;grid-template-columns:repeat(5,1fr);gap:15px}aside div{padding-left:16px;border-left:2px solid #aed3be;font-size:13px}aside b{display:block;font-size:26px}aside div:first-child{border-color:#17634e}button:disabled{opacity:.5;cursor:default}#note{font-size:13px} @media(max-width:760px){section{grid-template-columns:1fr}aside{grid-template-columns:repeat(2,1fr)}textarea,pre{height:170px}}
+</style>
+<header><nav><strong><svg width="32" height="32" viewBox="0 0 32 32" fill="#bdf18e"><path d="M0 4h8l8 17 8-17h8L20 29h-8Z"/><circle cx="16" cy="7" r="4"/></svg>VeilDesk</strong><small>● &nbsp; LOCAL WORKSPACE</small></nav></header>
+<main><h1>Redaction studio</h1><p>Find sensitive details in a note, review the changes and export a clean copy.</p>
+<section><article><div class="row"><label for="src">01 / SOURCE TEXT</label><div><button id="sample">Load sample</button> <button id="clear">Clear</button></div></div>
+<textarea id="src" spellcheck="false" maxlength="12000" autocomplete="off" placeholder="Paste a note here…"></textarea>
+<footer><span id="length"></span><button id="go">Scan text &nbsp; →</button></footer></article>
+<article><div class="row"><label for="mode">02 / PREVIEW</label><select id="mode"><option value="labels">Replace with labels</option><option value="blocks">Mask with blocks</option><option value="remove">Remove matches</option></select></div>
+<pre id="out" aria-live="polite"></pre><footer><span id="status"></span><div><button id="copy">Copy</button> <button id="save">↓ Save TXT</button></div></footer></article></section>
+<aside id="counts"></aside><p id="note">Pattern checks can miss details, including names and addresses. Review the preview before sharing. The sample uses fictional data.</p></main>
+<script>
+const $=id=>document.getElementById(id), src=$('src'),out=$('out')
+let version=0,result=''
+function display(data){
+ result=data?.result??''
+ out.replaceChildren()
+ for(const chunk of result.split(/(<(?:EMAIL|MOBILE|PAN|ID)>|██████)/g)){
+ const node=document.createElement(/^(<|█)/.test(chunk)?'mark':'span')
+ node.textContent=chunk;out.append(node)}
+ if(!data)out.textContent='Scan your text to see the result here.'
+ $('save').disabled=$('copy').disabled=!data || !result
+ $('status').textContent=data?'Review before use':'Waiting for scan'
+ $('length').textContent=src.value.length+' / 12,000 characters'
+ const c=data?.counts||{}, total=Object.values(c).reduce((a,b)=>a+b,0)
+ $('counts').replaceChildren()
+ for(const [name,n] of Object.entries({'Total matches':total,'Email addresses':c.EMAIL,'Indian mobiles':c.MOBILE,'PAN patterns':c.PAN,'12-digit IDs':c.ID})){
+ let box=document.createElement('div'),num=document.createElement('b')
+ num.textContent=data?n||0:'–';box.append(num,name);$('counts').append(box)}
+}
+function reset(){version++;display(null)}
+function offline(text,mode){
+ const counts={}
+ const result=text.replace(/[\w.+-]{1,80}@[\w-]+(?:\.[\w-]+)+|\b[A-Z]{5}\d{4}[A-Z]\b|(?:\+91[ -]?)[6-9]\d{4}[ -]?\d{5}(?!\d)|(?<!\d)\d{4}[ -]?\d{4}[ -]?\d{4}(?!\d)|(?<!\d)(?:91[ -]?)?[6-9]\d{4}[ -]?\d{5}(?!\d)/gi,m=>{
+ const k=m.includes('@')?'EMAIL':/^[a-z]/i.test(m)?'PAN':m.startsWith('+')||/^91[6-9]\d{9}$/.test(m)||m.replace(/\D/g,'').length===10?'MOBILE':'ID'
+ counts[k]=(counts[k]||0)+1
+ return mode==='blocks'?'██████':mode==='remove'?'':'<'+k+'>'
+ })
+ return {result,counts}
+}
+async function run(){
+ reset();if(!src.value.trim()){src.focus();return}
+ if(location.protocol==='file:'){display(offline(src.value,$('mode').value));return}
+ const v=version;$('status').textContent='Scanning…'
+ try{const r=await fetch('/scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:src.value,mode:$('mode').value})})
+ if(!r.ok)throw Error()
+ const d=await r.json();if(v===version)display(d)
+ }catch{if(v===version)$('status').textContent='Scan failed. Check the local server.'}}
+src.oninput=reset;$('go').onclick=$('mode').onchange=run
+$('clear').onclick=()=>{src.value='';reset();src.focus()}
+$('sample').onclick=()=>{src.value='Loan enquiry  /  Sample record\n\nContact demo@example.org or +91 90000 00000.\nPAN on file is ABCDE1234F.\nReference ID 0000 0000 0000.\n\nPlease confirm the next review date.';run()}
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(result);$('status').textContent='Copied'}catch{$('status').textContent='Select the preview to copy manually'}}
+$('save').onclick=()=>{const a=document.createElement('a');a.download='veildesk.txt';a.href=URL.createObjectURL(new Blob([result],{type:'text/plain'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+if(location.protocol==='file:')document.querySelector('nav small').textContent='● OFFLINE / BROWSER RULES'
+$('sample').click()
+</script></html>

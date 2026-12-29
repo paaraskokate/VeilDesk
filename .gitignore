@@ -1,0 +1,5 @@
+presidio-main/
+.venv/
+__pycache__/
+*.pyc
+.env
