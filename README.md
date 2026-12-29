@@ -90,6 +90,6 @@ I used AI assistance to implement the interface, detection rules and Python inte
 
 ## Credits
 
-The distributed under the [MIT license](https://github.com/data-privacy-stack/presidio/blob/main/LICENSE). Copyright (c) Presidio Contributors. VeilDesk provides the interface, pattern rules, preview, export and local server integration.
+The distributed under the [MIT license](https://github.com/data-privacy-stack/presidio/blob/main/LICENSE). VeilDesk provides the interface, pattern rules, preview, export and local server integration.
 
 
